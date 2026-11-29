@@ -286,3 +286,23 @@ secret、credential、connection string、PII は記載しない。
 - 影響: geocode（住所検索）が本番で利用不可（P2）。Cron 取込も外部データソースへ到達できないため、毎時スケジュール取込が実質停止している可能性がある（CLI 取込・GitHub Actions 週次は影響なし）。
 - 検証: 修正前の状態を記録済み。修正後は本ファイルへ追記。
 - Rollback: 撤去した 2 行を戻して `daemon-reload && restart`（バックアップ: `.backup/pimm-api.service.bak-20260831` / `pimm-api-mvp.service.bak-20260831`）。
+
+### DL-034: 2026-11-29 本番 API 全面停止（HTTP 530 / cloudflared トンネル停止・unit が disabled）
+
+- 判断: 2026-11-28 の最終成功（06:15:48Z）以降、15 分間隔の `Production Smoke Monitor` が全 run 失敗し、`pimm-api.mirai-dx-platform.com` の全 API が **HTTP 530** を返した。原因は本番 API を公開している **cloudflared トンネル（`pimm-api-cloudflared.service`）の停止**であり、オリジンの Node API（`pimm-api.service`）とローカル Postgres はいずれも正常だった。同 unit は `disabled` かつ inactive で、ホスト再起動後も自動復帰していなかった。
+- 証拠:
+  - `curl https://pimm-api.mirai-dx-platform.com/api/v1/health` → HTTP 530（Cloudflare の Argo Tunnel / Origin DNS エラー）
+  - `curl http://127.0.0.1:18802/api/v1/health` → 200 `{"status":"ok","version":"0.1.0"}`
+  - `systemctl is-active pimm-api` → `active` ／ `systemctl is-active pimm-api-cloudflared` → `inactive`、`systemctl is-enabled` → `disabled`
+  - 失敗 run のログ: `api-health` / `api-readiness` / `api-summary` / `admin-unauthenticated-rejection` が HTTP 530、`web-ui` と `web-bundle-api-base` は PASS（Web は正常）
+  - 最終成功 run 2026-11-28T06:15:48Z、インシデント Issue #102 起票 2026-11-28T06:40:06Z
+- 復旧: `sudo systemctl enable --now pimm-api-cloudflared.service` を実行（symlink 作成により disabled を恒久解消）。直後のローカル smoke は 9/9 PASS、GitHub Actions の `workflow_dispatch`（run 46230708275）も success になり、Issue #102 は成功時の自動クローズで CLOSED になった。
+- 再発防止:
+  1. トンネル unit を `enable` した（disabled だったため再起動で復帰しない状態を解消）。
+  2. `docs/operations/INCIDENT_RESPONSE.md` に本番の実体トポロジ（Cloudflare → cloudflared → ローカル Node API → ローカル Postgres）と「API 5xx はまず HTTP 530＝トンネル停止を疑う」切り分けを明記した。
+  3. `docs/operations/OPERATIONS_LEDGER.md` の日次点検にトンネル稼働確認（`systemctl is-active` / `is-enabled`）を追加した。
+- 残課題（本セッションでは未適用・要対応）:
+  - `.github/workflows/production-smoke.yml` の通知抑制。同一失敗が続く間は 15 分毎に Issue コメントが付き、本障害では 23 時間で 90 件に達した。失敗シグネチャ（`FAIL` 行のハッシュ）を記録し、変化がない間は 24 時間に 1 回だけ追記する変更を推奨。**CI 定義への書込はエージェントのポリシーで禁止**されているため、人間または GitHub Controller のフローで適用する。
+  - `infra/systemd/` にトンネル unit（`pimm-api-cloudflared.service`）が未管理（管理化済みは `pimm-api.service` / `pimm-api-mvp.service` のみ）。同ディレクトリへの書込もポリシーで禁止のため未追加。ホスト実体は `/etc/systemd/system/pimm-api-cloudflared.service`。
+- 影響: 2026-11-28 15:15〜2026-11-29 14:46 JST（約 23.5 時間）本番 API が全面停止。Web は正常に配信されていたため「画面は開くが API 呼び出しが失敗する」状態。データ破壊・秘密漏えいなし。
+- Rollback: 設定変更の巻き戻しは不要（復旧操作のみ）。トンネルを意図的に止める場合は `sudo systemctl stop pimm-api-cloudflared`。

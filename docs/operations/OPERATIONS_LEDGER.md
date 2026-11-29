@@ -10,6 +10,7 @@
 | 項目 | 手順 | 判定基準 | 担当 | 証跡 | 状態（2026-08-05） |
 | --- | --- | --- | --- | --- | --- |
 | API 稼働 | `pnpm smoke:cloudflare` または curl `/health`・`/health/ready` | 200 / ok / ready | 管理者 | GitHub Actions `production-smoke.yml` | ✅ 2026-08-12 スモーク 9/9＋10 チェック化・15 分間隔自動監視開始 |
+| API トンネル稼働 | `systemctl is-active pimm-api-cloudflared`・`systemctl is-enabled` | `active` / `enabled` | 管理者 | 本ファイル | 🟡 2026-11-29: `disabled`＋停止により API が 23.5 時間 HTTP 530（DL-034 で復旧・`enable` 済み） |
 | Cron 取込 | `wrangler tail` で毎時ログ確認（自動化推奨） | エラー 0 | 管理者 | 本ファイル | 🟡 API 死活は自動監視。取込ログの自動集計は未設定・手動確認 |
 
 ### 週次
