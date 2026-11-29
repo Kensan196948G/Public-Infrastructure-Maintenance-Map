@@ -17,7 +17,7 @@
 
 ## 🎯 運用モデル
 
-- 本番環境: Cloudflare Workers（API）+ Cloudflare Pages（Web）+ Neon PostgreSQL（DB）+ GitHub（CI/CD・週次取込）
+- 本番環境: Cloudflare（DNS/エッジ）+ cloudflared トンネル + ローカル Node API（`pimm-api.service`）+ ローカル Postgres（API）、Cloudflare Pages（Web）、GitHub（CI/CD・週次取込）。旧構成の Workers（`apps/api/wrangler.toml`）と Neon は本番 API の配信経路ではない（2026-11-29 DL-034 で実体を確認）
 - デプロイ: 原則 GitHub PR → main マージ後に手動/半自動デプロイ（詳細は [RELEASE_RUNBOOK.md](../RELEASE_RUNBOOK.md)）
 - 変更管理: PR 必須・CI 緑・秘密スキャン通過後にマージ
 - 障害時の基本行動: **切り分け → 影響範囲の把握 → 安全な状態への rollback → 原因修正 → 再発防止**
